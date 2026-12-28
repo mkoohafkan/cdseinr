@@ -1,0 +1,9 @@
+Package: cdser
+Type: Package
+Title: CDSE in R
+Version: 1.0
+Date: 2026-12-02
+Authors@R: c(person("Michael", "Koohafkan", role = c("aut", "cre"),
+                    email = "michael.koohafkan@gmail.com"))
+Description: More about what it does (maybe more than one line).
+License: GPL (>= 3)
