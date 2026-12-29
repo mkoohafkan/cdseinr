@@ -248,7 +248,7 @@ test_that("live CDSE Process API GeoTIFF request succeeds against the server", {
     httr2::req_perform() |>
     cdse_token_data()
   aoi_wgs84 <- terra::as.polygons(
-    terra::ext(-105.01, -104.99, 39.69, 39.71), 
+    terra::ext(-105.01, -104.99, 39.69, 39.71),
     crs = "EPSG:4326"
   )
   search_resp <- cdse_stac_search(
