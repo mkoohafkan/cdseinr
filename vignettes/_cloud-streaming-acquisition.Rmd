@@ -105,9 +105,13 @@ cog_paths[[1L]]
 
 ## Step 4: Stream and Crop Bands directly in R
 
-Configure GDAL parameters explicitly using `terra::setGDALconfig()` and `terra::setGDALconfig()` to authenticate with the CDSE Object Storage:
+Configure GDAL parameters explicitly using `terra::setGDALconfig()` to work with the CDSE Object Storage:
 
 ```{r}
+# Set AWS endpoint
+terra::setGDALconfig("AWS_S3_ENDPOINT", "eodata.dataspace.copernicus.eu")
+terra::setGDALconfig("AWS_VIRTUAL_HOSTING", "FALSE")
+terra::setGDALconfig("AWS_HTTPS", "YES")
 # Optimize GDAL cache settings for remote byte-range streaming
 terra::setGDALconfig("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
 terra::setGDALconfig("VSI_CACHE", "TRUE")
