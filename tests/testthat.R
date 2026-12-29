@@ -7,6 +7,6 @@
 # * https://testthat.r-lib.org/articles/special-files.html
 
 library(testthat)
-library(cdser)
+library(cdseinr)
 
-test_check("cdser")
+test_check("cdseinr")

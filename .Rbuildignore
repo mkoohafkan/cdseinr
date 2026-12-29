@@ -1,5 +1,6 @@
-^cdser\.Rproj$
+^cdseinr\.Rproj$
 ^\.Rproj\.user$
 ^LICENSE\.md$
 
-^dev$
+^vignettes/figure$
+^vignettes/_.*\.(r|rmd)$

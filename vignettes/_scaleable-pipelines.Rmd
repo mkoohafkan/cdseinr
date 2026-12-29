@@ -1,8 +1,8 @@
 ---
-title: "Large-Scale Acquisition Pipelines with targets and cdser"
+title: "Large-Scale Acquisition Pipelines with targets and cdseinr"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Large-Scale Acquisition Pipelines with targets and cdser}
+  %\VignetteIndexEntry{Large-Scale Acquisition Pipelines with targets and cdseinr}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -24,7 +24,7 @@ Acquiring satellite imagery across multi-year time series or regional spatial ex
 * **Credential Protection:** Authentication tokens must remain strictly in memory and should not be serialized to disk inside cached workflow objects.
 * **Token Expiry:** CDSE OData Bearer tokens expire in 10 minutes. Long pipeline downloads require renewing authentication ciphers on-the-fly.
 
-The [`targets`](https://cran.r-project.org/package=targets) package coordinates these concerns through dependency tracking and dynamic branching. Paired with [`geotargets`](https://cran.r-project.org/package=geotargets) for native spatial caching and [`crew`](https://cran.r-project.org/package=crew) for background worker management, `cdser` functions can be composed into resilient, automated data acquisition and analysis pipelines.
+The [`targets`](https://cran.r-project.org/package=targets) package coordinates these concerns through dependency tracking and dynamic branching. Paired with [`geotargets`](https://cran.r-project.org/package=geotargets) for native spatial caching and [`crew`](https://cran.r-project.org/package=crew) for background worker management, `cdseinr` functions can be composed into resilient, automated data acquisition and analysis pipelines.
 
 
 ## Pipeline Architecture
@@ -84,7 +84,7 @@ This function searches the STAC catalog for a specific temporal window:
 ```R
 #' Discover scenes for a specific temporal interval
 fetch_interval_scenes <- function(aoi_vect, start_date, end_date, max_cloud = 15L) {
-  cfg <- cdse_config(user_agent = "cdser-pipeline")
+  cfg <- cdse_config(user_agent = "cdseinr-pipeline")
 
   # Query scenes for this interval
   search_req <- cdse_stac_search(
@@ -115,7 +115,7 @@ This function executes inside each branch during Level 2 dynamic branching. It r
 ```R
 #' Acquire S3 paths and stream cropped bands for a single scene
 stream_scene_bands <- function(scene_id, aoi_vect) {
-  cfg <- cdse_config(user_agent = "cdser-pipeline")
+  cfg <- cdse_config(user_agent = "cdseinr-pipeline")
 
   # 1. Retrieve STAC item metadata for this scene ID
   item_resp <- cdse_stac_item(
@@ -162,7 +162,7 @@ library(crew)
 library(tibble)
 
 tar_option_set(
-  packages = c("cdser", "httr2", "terra", "geotargets", "purrr", "tibble"),
+  packages = c("cdseinr", "httr2", "terra", "geotargets", "purrr", "tibble"),
   controller = crew::crew_controller_group(
     crew::crew_controller_local(name = "default", workers = 4),
     crew::crew_controller_local(name = "cdse_api", workers = 1)

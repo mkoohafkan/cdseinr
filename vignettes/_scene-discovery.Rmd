@@ -1,8 +1,8 @@
 ---
-title: "Scene Discovery and Download Planning with cdser"
+title: "Scene Discovery and Download Planning with cdseinr"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Scene Discovery and Download Planning with cdser}
+  %\VignetteIndexEntry{Scene Discovery and Download Planning with cdseinr}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -14,17 +14,22 @@ knitr::opts_chunk$set(
 )
 ```
 
-This vignette demonstrates the core workflow for discovering satellite scenes and managing full-product downloads using `cdser` and the Copernicus Data Space Ecosystem (CDSE) STAC and OData APIs.
+This vignette demonstrates the core workflow for discovering satellite scenes and managing full-product downloads using `cdseinr` and the Copernicus Data Space Ecosystem (CDSE) STAC and OData APIs.
 
 The workflow follows a Sans-I/O pattern: package functions construct `httr2` request objects and parse response structures, leaving request execution (`req_perform()`) in the user's control.
 
 
 ## 1. Prerequisites and Authentication
 
-Load `cdser` and its core dependencies:
+Load `cdseinr` and its core dependencies:
 
 ```{r, echo = FALSE}
-library(cdser)
+library(httr2)
+library(terra)
+```
+
+```{r, eval = FALSE}
+library(cdseinr)
 library(httr2)
 library(terra)
 ```
@@ -42,7 +47,7 @@ Initialize your configuration object and obtain an OData access token:
 # Define configuration with project-specific settings using a temporary directory
 cfg <- cdse_config(
   download_dir = file.path(tempdir(), "sentinel_products"),
-  user_agent = "cdser-quickstart"
+  user_agent = "cdseinr-quickstart"
 )
 
 # Authenticate against the Keycloak OAuth password-grant endpoint
@@ -109,7 +114,7 @@ selected_products <- cdse_odata_products(odata_responses)
 
 ## 4. Managing the Download Plan
 
-`cdser` uses an S3 class, `cdse_download_plan`, to track files across two lifecycle states:
+`cdseinr` uses an S3 class, `cdse_download_plan`, to track files across two lifecycle states:
 
 * `ready`: Items with direct URLs and destination file paths prepared for transfer.
 * `completed`: Verified files present on disk.

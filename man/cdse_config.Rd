@@ -13,7 +13,7 @@ cdse_config(
   process_url = "https://sh.dataspace.copernicus.eu/api/v1/process",
   s3_endpoint = "eodata.dataspace.copernicus.eu",
   download_dir = ".",
-  user_agent = "cdser",
+  user_agent = "cdseinr",
   max_api_tries = 5L,
   max_api_wait_seconds = 60,
   timeout_seconds = 60

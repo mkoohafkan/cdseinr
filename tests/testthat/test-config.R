@@ -6,7 +6,7 @@ test_that("cdse_config instantiates with correct defaults and class", {
   expect_identical(cfg$odata_download_base, "https://download.dataspace.copernicus.eu/odata/v1/")
   expect_identical(cfg$s3_endpoint, "eodata.dataspace.copernicus.eu")
   expect_identical(cfg$download_dir, ".")
-  expect_identical(cfg$user_agent, "cdser")
+  expect_identical(cfg$user_agent, "cdseinr")
   expect_identical(cfg$max_api_tries, 5L)
   expect_equal(cfg$max_api_wait_seconds, 60)
   expect_equal(cfg$timeout_seconds, 60)

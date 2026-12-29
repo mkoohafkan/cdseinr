@@ -19,7 +19,7 @@ knitr::opts_chunk$set(
 
 Copernicus Data Space Ecosystem (CDSE) distributes Sentinel Level-2A science products as **Cloud-Optimized GeoTIFFs (COGs)** stored on a public S3 Object Storage environment. Because COGs support internal tiling and overview pyramids, you do not need to download multi-gigabyte product archives to disk. Instead, you can stream **only the pixels covering your study area** and **only the spectral bands you need** directly into R using GDAL's S3 Virtual File System (`/vsis3/`).
 
-`cdser` follows a **Sans-I/O** design philosophy: functions construct pure `httr2` request objects and parse `httr2` response objects, leaving actual execution (`req_perform()`) up to you.
+`cdseinr` follows a **Sans-I/O** design philosophy: functions construct pure `httr2` request objects and parse `httr2` response objects, leaving actual execution (`req_perform()`) up to you.
 
 
 ## Prerequisites
@@ -34,7 +34,13 @@ CDSE_S3_SECRET_KEY=your_secret_key
 Load the required libraries:
 
 ```{r, echo = FALSE}
-library(cdser)
+library(httr2)
+library(terra)
+library(purrr)
+```
+
+```{r, eval = FALSE}
+library(cdseinr)
 library(httr2)
 library(terra)
 library(purrr)
@@ -62,7 +68,7 @@ Configure client settings and search for low-cloud acquisitions matching the stu
 
 ```{r}
 # Configure CDSE client settings
-cfg <- cdse_config(user_agent = "cdser-demo")
+cfg <- cdse_config(user_agent = "cdseinr-demo")
 
 # Search for summer scenes with low cloud cover over the AOI
 search_req <- cdse_stac_search(
