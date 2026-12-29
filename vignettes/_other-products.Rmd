@@ -14,42 +14,43 @@ knitr::opts_chunk$set(
 )
 ```
 
-The core `cdseinr` workflow is demonstrated using Sentinel-2 in `vignette("scene-discovery")`. Because the Copernicus Data Space Ecosystem (CDSE) standardizes discovery and download orchestration across the Copernicus space segment, the same Sans-I/O pipeline applies to synthetic aperture radar (SAR), thermal imagery, and digital elevation models.
+The core `cdser` workflow is demonstrated using Sentinel-2 in `vignette("scene-discovery")`. Because the Copernicus Data Space Ecosystem (CDSE) standardizes discovery and download orchestration across the Copernicus space segment, the same Sans-I/O pipeline applies to synthetic aperture radar (SAR), thermal imagery, and digital elevation models.
 
 
 ## Collection Parameter Mapping
 
 To target different Copernicus collections, adjust the collection-specific arguments passed to `cdse_stac_search()`, `cdse_odata_lookup()`, and S3 asset extractions:
 
-| Dataset / Product | STAC `collection` | Temporal Windows | `max_cloud` | Primary Format |
-|---|---|---|---|---|
-| **Sentinel-2 L2A** | `"sentinel-2-l2a"` | Days to weeks | `0` to `100` | JPEG2000 (`.jp2`) |
-| **Sentinel-1 GRD (SAR)** | `"sentinel-1-grd"` | Days to weeks | `NULL` (radar) | GeoTIFF (`.tif`) |
-| **Sentinel-3 OLCI** | `"sentinel-3-olci"` | Days | `NULL` | NetCDF (`.nc`) |
-| **Copernicus DEM** | `"copernicus-dem"` | Static | `NULL` | GeoTIFF (`.tif`) |
-
+| Dataset / Product | STAC `collection` | Temporal Windows | `max_cloud` | Primary Format | S3 Streaming (`cdse_s3_assets()`) |
+|---|---|---|---|---|---|
+| **Sentinel-2 L2A** | `"sentinel-2-l2a"` | Days to weeks | `0` to `100` | JPEG2000 (`.jp2`) | Yes (Tiled JPEG2000) |
+| **Sentinel-1 GRD (SAR)** | `"sentinel-1-grd"` | Days to weeks | `NULL` | GeoTIFF (`.tif`) | Yes (Tiled GeoTIFF) |
+| **Sentinel-3 OLCI** | e.g. `"sentinel-3-olci-2-lfr-ntc"` | Days | `NULL` | NetCDF (`.nc`) | Yes (Full granule NetCDF) |
+| **Copernicus DEM (30 m)** | `"cop-dem-glo-30-dged-cog"` | Static (Omit Dates) | `NULL` | Cloud-Optimized GeoTIFF | Yes (Tiled COG) |
 
 ## Shared Setup
 
-Load `cdseinr` and its core dependencies:
+Load `cdser` and its core dependencies:
 
-```{r, echo = FALSE}
+```{r, include = FALSE}
 library(httr2)
 library(terra)
+library(purrr)
 ```
 
 ```{r, eval = FALSE}
-library(cdseinr)
+library(cdser)
 library(httr2)
 library(terra)
+library(purrr)
 ```
 
 Initialize configuration, authenticate, and define the spatial extent as covered in `vignette("scene-discovery")`:
 
 ```{r}
 cfg <- cdse_config(
-  download_dir = file.path(tempdir(), "cdseinr_collections"),
-  user_agent = "cdseinr-multi-dataset"
+  download_dir = file.path(tempdir(), "cdser_collections"),
+  user_agent = "cdser-multi-dataset"
 )
 
 session <- cdse_odata_token(cfg) |>
@@ -60,6 +61,22 @@ aoi_vect <- terra::as.polygons(
   terra::ext(-105.1, -104.9, 39.6, 39.8),
   crs = "EPSG:4326"
 )
+```
+
+
+## Discovering Live Collections
+
+Because the CDSE STAC catalog is actively evolving, you can query the endpoint at any time to extract the exact collection identifiers currently available:
+
+```{r}
+# Query the live collection IDs
+collections <- cdse_stac_collections(cfg) |>
+  req_perform() |>
+  resp_body_json() |>
+  purrr::chuck("collections") |>
+  purrr::map_chr("id")
+
+print(head(collections, 10))
 ```
 
 
@@ -87,14 +104,14 @@ purrr::map_chr(s1_items, "id")
 
 ### Copernicus Digital Elevation Model (DEM)
 
-Query the global Copernicus DEM static elevation tiles covering the AOI:
+Query the global Copernicus DEM static 30m elevation tiles covering the AOI. Because the DEM is static, specify a wide temporal window (such as `"1900-01-01"` to `"2100-12-31"`) so that the tiles fall safely within the query boundaries:
 
 ```{r}
 dem_search_req <- cdse_stac_search(
   aoi = aoi_vect,
-  collection = "copernicus-dem",
-  start_date = "2020-01-01",
-  end_date = "2020-12-31",
+  collection = "cop-dem-glo-30-dged-cog",
+  start_date = "1900-01-01",
+  end_date = "2100-12-31",
   config = cfg
 )
 

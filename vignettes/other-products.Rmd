@@ -1,0 +1,135 @@
+---
+title: "Support for Other CDSE Collections"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Support for Other CDSE Collections}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+The core `cdser` workflow is demonstrated using Sentinel-2 in `vignette("scene-discovery")`. Because the Copernicus Data Space Ecosystem (CDSE) standardizes discovery and download orchestration across the Copernicus space segment, the same Sans-I/O pipeline applies to synthetic aperture radar (SAR), thermal imagery, and digital elevation models.
+
+
+## Collection Parameter Mapping
+
+To target different Copernicus collections, adjust the collection-specific arguments passed to `cdse_stac_search()`, `cdse_odata_lookup()`, and S3 asset extractions:
+
+| Dataset / Product | STAC `collection` | Temporal Windows | `max_cloud` | Primary Format | S3 Streaming (`cdse_s3_assets()`) |
+|---|---|---|---|---|---|
+| **Sentinel-2 L2A** | `"sentinel-2-l2a"` | Days to weeks | `0` to `100` | JPEG2000 (`.jp2`) | Yes (Tiled JPEG2000) |
+| **Sentinel-1 GRD (SAR)** | `"sentinel-1-grd"` | Days to weeks | `NULL` | GeoTIFF (`.tif`) | Yes (Tiled GeoTIFF) |
+| **Sentinel-3 OLCI** | e.g. `"sentinel-3-olci-2-lfr-ntc"` | Days | `NULL` | NetCDF (`.nc`) | Yes (Full granule NetCDF) |
+| **Copernicus DEM (30 m)** | `"cop-dem-glo-30-dged-cog"` | Static | `NULL` | Cloud-Optimized GeoTIFF | Yes (Tiled COG) |
+
+## Shared Setup
+
+Load `cdser` and its core dependencies:
+
+
+
+
+``` r
+library(cdser)
+library(httr2)
+library(terra)
+library(purrr)
+```
+
+Initialize configuration, authenticate, and define the spatial extent as covered in `vignette("scene-discovery")`:
+
+
+``` r
+cfg <- cdse_config(
+  download_dir = file.path(tempdir(), "cdser_collections"),
+  user_agent = "cdser-multi-dataset"
+)
+
+session <- cdse_odata_token(cfg) |>
+  req_perform() |>
+  cdse_token_data()
+
+aoi_vect <- terra::as.polygons(
+  terra::ext(-105.1, -104.9, 39.6, 39.8),
+  crs = "EPSG:4326"
+)
+```
+
+
+## Discovering Live Collections
+
+Because the CDSE STAC catalog is actively evolving, you can query the endpoint at any time to extract the exact collection identifiers currently available:
+
+
+``` r
+# Query the live collection IDs
+collections <- cdse_stac_collections(cfg) |>
+  req_perform() |>
+  resp_body_json() |>
+  purrr::chuck("collections") |>
+  purrr::map_chr("id")
+
+print(head(collections, 10))
+#>  [1] "ccm-atmospheric-ch4-hr"           "ccm-atmospheric-ch4-mr"          
+#>  [3] "ccm-atmospheric-rad-vhr"          "ccm-hyperspectral-ref-hr"        
+#>  [5] "ccm-hyperspectral-ref-vhr"        "ccm-optical"                     
+#>  [7] "ccm-sar"                          "ccm-thermal-lst-hr"              
+#>  [9] "ccm-thermal-lst-mr"               "clms_ba_global_300m_daily_v3_cog"
+```
+
+
+## Collection-Specific Discovery Examples
+
+### Sentinel-1 GRD (Synthetic Aperture Radar)
+
+Query active Sentinel-1 SAR products matching polarization parameters over our Denver study area:
+
+
+``` r
+s1_search_req <- cdse_stac_search(
+  aoi = aoi_vect,
+  collection = "sentinel-1-grd",
+  start_date = "2024-06-01",
+  end_date = "2024-06-10",
+  config = cfg
+)
+
+s1_pages <- req_perform(s1_search_req)
+s1_items <- cdse_stac_items(s1_pages)
+
+# Inspect retrieved radar scene identifiers
+purrr::map_chr(s1_items, "id")
+#> [1] "S1A_IW_GRDH_1SDV_20240608T005439_20240608T005504_054225_069868_D116_COG"
+#> [2] "S1A_IW_GRDH_1SDV_20240606T130958_20240606T131023_054203_06979D_DAB6_COG"
+#> [3] "S1A_IW_GRDH_1SDV_20240601T130202_20240601T130227_054130_069518_087C_COG"
+#> [4] "S1A_IW_GRDH_1SDV_20240601T010234_20240601T010259_054123_0694D6_8FFF_COG"
+```
+
+### Copernicus Digital Elevation Model (DEM)
+
+Query the global Copernicus DEM static 30m elevation tiles covering the AOI. Because the DEM is static, specify a wide temporal window (such as `"1900-01-01"` to `"2100-12-31"`) so that the tiles fall safely within the query boundaries:
+
+
+``` r
+dem_search_req <- cdse_stac_search(
+  aoi = aoi_vect,
+  collection = "cop-dem-glo-30-dged-cog",
+  start_date = "1900-01-01",
+  end_date = "2100-12-31",
+  config = cfg
+)
+
+dem_pages <- req_perform(dem_search_req)
+dem_items <- cdse_stac_items(dem_pages)
+
+# Extract S3 virtual paths for direct DEM streaming
+dem_paths <- cdse_s3_assets(dem_pages)
+print(dem_paths[[1L]])
+#>                                                                                                                                        data 
+#> "/vsis3/eodata/auxdata/CopDEM_COG/copernicus-dem-30m/Copernicus_DSM_COG_10_N39_00_W105_00_DEM/Copernicus_DSM_COG_10_N39_00_W105_00_DEM.tif" 
+#>                                                                                                                                    manifest 
+#>         "/vsis3/eodata/auxdata/CopDEM_COG/copernicus-dem-30m/Copernicus_DSM_COG_10_N39_00_W105_00_DEM/Copernicus_DSM_10_N39_00_W105_00.xml"
+```
+
+Once items are resolved, OData lookups, download plan transfers (`cdse_download_plan()`), S3 streams (`cdse_s3_assets()`), and on-disk reconciliation (`cdse_plan_reconcile()`) proceed identically across all collections.
