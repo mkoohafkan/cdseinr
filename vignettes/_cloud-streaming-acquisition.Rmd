@@ -24,7 +24,8 @@ Copernicus Data Space Ecosystem (CDSE) distributes Sentinel Level-2A science pro
 
 ## Prerequisites
 
-To interact with the CDSE S3 Endpoint, store your CDSE S3 credentials in your `~/.Renviron` file:
+To interact with the CDSE S3 Endpoint, store your CDSE S3 credentials in your `~/.Renviron` file.
+Your S3 Credentials can be retrieved from the CDSE Portal under 'S3 Settings' in your User Profile.
 
 ```bash
 CDSE_S3_ACCESS_KEY=your_access_key
@@ -33,7 +34,7 @@ CDSE_S3_SECRET_KEY=your_secret_key
 
 Load the required libraries:
 
-```{r, echo = FALSE}
+```{r, include = FALSE}
 library(httr2)
 library(terra)
 library(purrr)

@@ -1,4 +1,4 @@
-skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
+skip_if_not_live(c("CDSE_ODATA_USERNAME", "CDSE_ODATA_PASSWORD"))
 
 test_that("live CDSE OData login and token refresh succeed", {
   cfg <- cdse_config()

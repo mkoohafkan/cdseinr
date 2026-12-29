@@ -72,10 +72,6 @@ To balance API load and support reliable recovery, the pipeline separates **stab
 In `targets`, execution logic is organized into modular functions.
 Store your CDSE credentials in `.Renviron` so background `crew` workers can authenticate non-interactively.
 
-```bash
-CDSE_S3_ACCESS_KEY=your_access_key
-CDSE_S3_SECRET_KEY=your_secret_key
-```
 
 ### Interval Scene Discovery
 

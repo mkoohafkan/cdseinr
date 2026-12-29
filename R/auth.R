@@ -1,15 +1,55 @@
-#' Request an OData access token
+#' CDSE Environment Variables and Authentication Tokens
 #'
-#' Requests an access token using user credentials stored in
-#' `CDSE_USERNAME` and `CDSE_PASSWORD` env vars.
+#' @name cdse_token
+#' @aliases cdseinr-credentials
+#'
+#' @description
+#' The `cdseinr` package interacts with three distinct backends within the
+#' Copernicus Data Space Ecosystem (CDSE). To authenticate these services,
+#' you must configure the following six environment variables, typically
+#' stored in your local project's \code{.Renviron} file:
+#'
+#' \strong{OData Catalog & Download Credentials:}
+#' \itemize{
+#'   \item \code{CDSE_ODATA_USERNAME}: Your CDSE portal login email.
+#'   \item \code{CDSE_ODATA_PASSWORD}: Your CDSE portal login password.
+#' }
+#' Your OData credentials are the same credentials you use to log in to the CDSE Portal.
+#'
+#' \strong{Process API Credentials:}
+#' \itemize{
+#'   \item \code{CDSE_PROCESS_CLIENT_ID}: Your Sentinel Hub OAuth client ID.
+#'   \item \code{CDSE_PROCESS_CLIENT_SECRET}: Your Sentinel Hub OAuth client secret.
+#' }
+#' Your Process credentials can be retrieved from the Sentinel Hub Dashboard
+#' under "OAuth Clients" in your User Settings.
+#'
+#' \strong{S3 Object Storage Credentials:}
+#' \itemize{
+#'   \item \code{CDSE_S3_ACCESS_KEY}: Your CDSE S3 access key.
+#'   \item \code{CDSE_S3_SECRET_KEY}: Your CDSE S3 secret key.
+#' }
+#' Your S3 Credentials can be retrieved from the CDSE Portal under
+#' "S3 Settings" in your User Profile.
 #'
 #' @param config Configuration object from [cdse_config()].
-#'
-#' @return An [httr2::request()] object.
+#' @return An [httr2::request()] object targeting the respective Keycloak
+#'   token endpoint.
+NULL
+
+
+#' @describeIn cdse_token Request an OData access token.
 #' @export
 cdse_odata_token <- function(config = cdse_config()) {
-  username <- cdse_username()
-  password <- cdse_password()
+  username <- Sys.getenv("CDSE_ODATA_USERNAME")
+  password <- Sys.getenv("CDSE_ODATA_PASSWORD")
+
+  if (!nzchar(username) || !nzchar(password)) {
+    stop(
+      "Set CDSE_ODATA_USERNAME and CDSE_ODATA_PASSWORD before running.",
+      call. = FALSE
+    )
+  }
 
   cdse_request(config$token_url, config) |>
     httr2::req_body_form(
@@ -20,14 +60,9 @@ cdse_odata_token <- function(config = cdse_config()) {
     )
 }
 
-#' Refresh an OData access token
+#' @describeIn cdse_token Refresh an OData access token using a valid refresh token.
+#' @param refresh_token Character scalar OData refresh token.
 #'
-#' Requests a new access token using a refresh token.
-#'
-#' @param refresh_token Character scalar refresh token.
-#' @param config Configuration object from [cdse_config()].
-#'
-#' @return An [httr2::request()] object.
 #' @export
 cdse_odata_refresh <- function(refresh_token, config = cdse_config()) {
   refresh_token <- nonempty_string(refresh_token, "refresh_token")
@@ -40,22 +75,15 @@ cdse_odata_refresh <- function(refresh_token, config = cdse_config()) {
     )
 }
 
-#' Request a Process API access token
-#'
-#' Requests an OAuth access token using client credentials stored in
-#' `CDSE_CLIENT_ID` and `CDSE_CLIENT_SECRET`.
-#'
-#' @param config Configuration object from [cdse_config()].
-#'
-#' @return An [httr2::request()] object.
+#' @describeIn cdse_token Request a Process API access token.
 #' @export
 cdse_process_token <- function(config = cdse_config()) {
-  client_id <- Sys.getenv("CDSE_CLIENT_ID")
-  client_secret <- Sys.getenv("CDSE_CLIENT_SECRET")
+  client_id <- Sys.getenv("CDSE_PROCESS_CLIENT_ID")
+  client_secret <- Sys.getenv("CDSE_PROCESS_CLIENT_SECRET")
 
   if (!nzchar(client_id) || !nzchar(client_secret)) {
     stop(
-      "Set CDSE_CLIENT_ID and CDSE_CLIENT_SECRET before running.",
+      "Set CDSE_PROCESS_CLIENT_ID and CDSE_PROCESS_CLIENT_SECRET before running.",
       call. = FALSE
     )
   }
@@ -68,7 +96,8 @@ cdse_process_token <- function(config = cdse_config()) {
     )
 }
 
-#' Parse access token fields from response
+
+#' @describeIn cdse_token Parse access token fields from response
 #'
 #' @param resp An `httr2_response` object from a token request.
 #'

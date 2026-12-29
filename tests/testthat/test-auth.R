@@ -1,5 +1,5 @@
 test_that("cdse_odata_token builds correct password-grant request", {
-  withr::local_envvar(CDSE_USERNAME = "test_user", CDSE_PASSWORD = "test_password")
+  withr::local_envvar(CDSE_ODATA_USERNAME = "test_user", CDSE_ODATA_PASSWORD = "test_password")
   cfg <- cdse_config()
   req <- cdse_odata_token(cfg)
 
@@ -13,8 +13,8 @@ test_that("cdse_odata_token builds correct password-grant request", {
 })
 
 test_that("cdse_odata_token fails informatively when credentials are unset", {
-  withr::local_envvar(CDSE_USERNAME = "", CDSE_PASSWORD = "")
-  expect_error(cdse_odata_token(), "CDSE_USERNAME must be a nonblank character scalar")
+  withr::local_envvar(CDSE_ODATA_USERNAME = "", CDSE_ODATA_PASSWORD = "")
+  expect_error(cdse_odata_token(), "Set CDSE_ODATA_USERNAME")
 })
 
 test_that("cdse_odata_refresh builds correct refresh request", {
@@ -31,6 +31,7 @@ test_that("cdse_odata_refresh builds correct refresh request", {
 
 
 test_that("cdse_odata_refresh executes and decodes refreshed token using mocks", {
+  withr::local_envvar(CDSE_ODATA_USERNAME = "test_user", CDSE_ODATA_PASSWORD = "test_password")
   mock_auth_server <- function(req) {
     grant_type <- as.character(req$body$data$grant_type)
 

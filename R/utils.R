@@ -20,17 +20,6 @@ is_uuid <- function(x) {
     grepl("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", x)
 }
 
-#' Read CDSE Username
-#' @noRd
-cdse_username <- function() {
-  nonempty_string(Sys.getenv("CDSE_USERNAME"), "CDSE_USERNAME")
-}
-
-#' Read CDSE Password
-#' @noRd
-cdse_password <- function() {
-  nonempty_string(Sys.getenv("CDSE_PASSWORD"), "CDSE_PASSWORD")
-}
 
 #' Check that download paths do not collide case-insensitively
 #' @noRd

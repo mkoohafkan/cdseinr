@@ -34,12 +34,15 @@ library(httr2)
 library(terra)
 ```
 
-Authentication for OData catalog and full product downloads relies on credentials stored in your environment (typically set in your `.Renviron` file):
+Authentication for OData catalog and full product downloads relies on credentials stored in your environment (typically set in your `.Renviron` file).
+Your OData credentials are the same credentials you use to log in to the CDSE Portal:
 
 ```bash
-CDSE_USERNAME=your_username
-CDSE_PASSWORD=your_password
+CDSE_ODATA_USERNAME=your_username
+CDSE_ODATA_PASSWORD=your_password
 ```
+
+
 
 Initialize your configuration object and obtain an OData access token:
 
