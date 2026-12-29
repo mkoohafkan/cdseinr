@@ -1,0 +1,147 @@
+---
+title: "Sentinel Hub Process API Integration with cdseinr"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Sentinel Hub Process API Integration with cdseinr}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+The Copernicus Data Space Ecosystem (CDSE) provides the **Sentinel Hub Process API** to generate cropped, resampled, reprojected, and multi-band imagery on-the-fly. Rather than downloading full-product ZIP archives via OData or managing remote `/vsis3/` raster streams, you can request custom, AOI-focused GeoTIFF rasters directly from the server.
+
+The workflow is strictly Sans-I/O: functions construct pure `httr2` requests and parse structured responses, leaving transfer execution in your control.
+
+
+## 1. Prerequisites and Authentication
+
+Load `cdseinr` and its core dependencies:
+
+```{r, include = FALSE}
+library(httr2)
+library(terra)
+library(purrr)
+```
+
+```{r, eval = FALSE}
+library(cdseinr)
+library(httr2)
+library(terra)
+library(purrr)
+```
+
+
+To authenticate with the Sentinel Hub Process API, store your CDSE OAuth Client Credentials in your `~/.Renviron` file.
+Your Process credentials can be retrieved from the Sentinel Hub Dashboard under "OAuth Clients"
+in your User Settings.
+
+```bash
+CDSE_PROCESS_CLIENT_ID=your_oauth_client_id
+CDSE_PROCESS_CLIENT_SECRET=your_oauth_client_secret
+```
+
+Initialize your configuration and obtain a Process API access token:
+
+```{r}
+cfg <- cdse_config(
+  download_dir = file.path(tempdir(), "process_geotiffs"),
+  user_agent = "cdseinr-process-quickstart"
+)
+
+# Authenticate against the Keycloak OAuth client-credentials endpoint
+token_resp <- cdse_process_token(cfg) |>
+  req_perform() |>
+  cdse_token_data()
+```
+
+---
+
+## 2. Discovering Scene Metadata
+
+Before requesting on-the-fly GeoTIFFs, perform a STAC search to discover the target scenes and extract their acquisition timestamps:
+
+```{r}
+# Define Area of Interest
+aoi_wgs84 <- terra::as.polygons(
+  terra::ext(-105.01, -104.99, 39.69, 39.71),
+  crs = "EPSG:4326"
+)
+
+# Search the catalog for Sentinel-2 L2A scenes
+search_req <- cdse_stac_search(
+  aoi = aoi_wgs84,
+  collection = "sentinel-2-l2a",
+  start_date = "2024-06-01",
+  end_date = "2024-06-05",
+  max_cloud = 10,
+  page_size = 2L,
+  config = cfg
+)
+
+stac_pages <- req_perform(search_req)
+items <- cdse_stac_items(stac_pages)
+```
+
+---
+
+## 3. Creating a Projected AOI
+
+The Sentinel Hub Process API requires an explicit coordinate reference system (CRS) code and bounding box. To ensure accurate pixel-grid mapping, `cdse_process_plan()` strictly requires a **projected** coordinate reference system (such as UTM):
+
+```{r}
+# Reproject WGS84 bounds to UTM Zone 13N (EPSG:32613)
+aoi_projected <- terra::project(aoi_wgs84, "EPSG:32613")
+```
+
+---
+
+## 4. Initializing the Process API Plan
+
+`cdse_process_plan()` automatically derives the bounding box and EPSG coordinate URI from your projected `aoi` SpatVector and maps the STAC scene timestamps to individual `POST /api/v1/process` JSON requests.
+
+By default, the plan requests a 10-meter grid output of Sentinel-2 optical bands (`B02`, `B03`, `B04`, `B08`) using `cdse_process_evalscript()`:
+
+```{r}
+plan <- cdse_process_plan(
+  stac_responses = items,
+  aoi = aoi_projected,
+  token = token_resp$access_token,
+  evalscript = cdse_process_evalscript(),
+  resolution = 10,
+  config = cfg,
+  label = "denver-geotiffs"
+)
+print(plan)
+```
+
+The resulting plan is a `cdse_download_plan` S3 object tagged with `service = "process"`.
+
+---
+
+## 5. Reconciling and Executing Downloads
+
+Just like OData downloads, you can reconcile the Process plan against existing local files and execute the transfers:
+
+```{r}
+dir.create(cfg$download_dir, recursive = TRUE, showWarnings = FALSE)
+
+# 1. Reconcile against files already on disk
+plan <- cdse_plan_reconcile(plan)
+
+# 2. Execute remaining ready Process API jobs
+responses <- purrr::map(plan$ready, function(job) {
+  req_perform(job$request, path = job$path)
+})
+
+# 3. Verify transfer success and file sizes
+plan <- cdse_plan_complete(plan, responses)
+print(plan)
+```
+
+Completed GeoTIFFs are saved directly to `download_dir` and are ready to be loaded into R via `terra::rast()`.
