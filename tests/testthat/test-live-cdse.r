@@ -1,5 +1,6 @@
+skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
+
 test_that("live CDSE OData login and token refresh succeed", {
-  skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
   token_resp <- cdse_odata_token(cfg) |> httr2::req_perform()
   expect_identical(httr2::resp_status(token_resp), 200L)
@@ -19,7 +20,6 @@ test_that("live CDSE OData login and token refresh succeed", {
 })
 
 test_that("live CDSE STAC search and scene pagination succeed", {
-  skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
   aoi <- terra::as.polygons(
     terra::ext(-105.01, -104.99, 39.69, 39.71),
@@ -50,7 +50,6 @@ test_that("live CDSE STAC search and scene pagination succeed", {
 
 
 test_that("live CDSE single STAC item lookup succeeds", {
-  skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
   aoi <- terra::as.polygons(
     terra::ext(-105.01, -104.99, 39.69, 39.71),
@@ -75,14 +74,12 @@ test_that("live CDSE single STAC item lookup succeeds", {
   expect_identical(httr2::resp_status(item_resp), 200L)
 
   items_extracted <- cdse_stac_items(item_resp)
-  
   expect_length(items_extracted, 1L)
   expect_identical(items_extracted[[1]]$id, known_item_id)
 })
 
 
 test_that("live CDSE OData catalog lookup builds valid request", {
-  skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
   aoi <- terra::as.polygons(
     terra::ext(-105.01, -104.99, 39.69, 39.71),
@@ -107,7 +104,6 @@ test_that("live CDSE OData catalog lookup builds valid request", {
 
 
 test_that("live CDSE OData product parsing extracts valid records", {
-  skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
   aoi <- terra::as.polygons(
     terra::ext(-105.01, -104.99, 39.69, 39.71),
@@ -132,8 +128,8 @@ test_that("live CDSE OData product parsing extracts valid records", {
   )
 })
 
+
 test_that("live CDSE OData download-plan initialization succeeds", {
-  skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
   token <- cdse_odata_token(cfg) |> httr2::req_perform() |> cdse_token_data()
   aoi <- terra::as.polygons(
@@ -159,8 +155,8 @@ test_that("live CDSE OData download-plan initialization succeeds", {
   expect_length(plan$completed, 0L)
 })
 
+
 test_that("live CDSE cloud-native S3 asset extraction and GDAL S3 configuration succeed", {
-  skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
   aoi <- terra::as.polygons(
     terra::ext(-105.01, -104.99, 39.69, 39.71),
@@ -187,8 +183,8 @@ test_that("live CDSE cloud-native S3 asset extraction and GDAL S3 configuration 
   expect_match(assets, "^/vsis3/eodata/")
 })
 
+
 test_that("live CDSE Process API token request succeeds", {
-  skip_if_not_live(c("CDSE_CLIENT_ID", "CDSE_CLIENT_SECRET"))
   cfg <- cdse_config()
   token_req <- cdse_process_token(cfg)
   expect_s3_class(token_req, "httr2_request")
@@ -201,8 +197,8 @@ test_that("live CDSE Process API token request succeeds", {
   expect_gt(nchar(token$access_token), 0L)
 })
 
+
 test_that("live CDSE Process API plan generation builds valid request", {
-  skip_if_not_live(c("CDSE_CLIENT_ID", "CDSE_CLIENT_SECRET"))
   cfg <- cdse_config()
   aoi_wgs84 <- terra::as.polygons(
     terra::ext(-105.01, -104.99, 39.69, 39.71),
@@ -239,7 +235,8 @@ test_that("live CDSE Process API plan generation builds valid request", {
 })
 
 test_that("live CDSE Process API GeoTIFF request succeeds against the server", {
-  skip_if_not_live(c("CDSE_CLIENT_ID", "CDSE_CLIENT_SECRET"))
+  skip_if_proxy()
+
   cfg <- cdse_config()
   token <- cdse_process_token(cfg) |>
     httr2::req_perform() |>

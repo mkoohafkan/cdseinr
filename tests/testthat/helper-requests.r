@@ -38,3 +38,19 @@ mock_cdse_resp <- function(
     url = url
   )
 }
+
+# Skip live tests if an active network proxy is detected on any platform
+skip_if_proxy <- function() {
+  # 1. Check standard environment proxy variables (all platforms)
+  env_proxies <- c("https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY", "http_proxy", "HTTP_PROXY")
+  env_vals <- Sys.getenv(env_proxies)
+  active_env_proxies <- env_proxies[nzchar(env_vals)]
+  has_env_proxy <- length(active_env_proxies) > 0L
+
+  system_proxy <- curl::ie_get_proxy_for_url("https://sh.dataspace.copernicus.eu")
+  has_system_proxy <- nzchar(system_proxy)
+
+  if (has_env_proxy || has_system_proxy) {
+    testthat::skip(paste0("Network proxy detected."))
+  }
+}
