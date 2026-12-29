@@ -1,0 +1,147 @@
+---
+title: "Cloud-Native Landsat Acquisition: Streaming Cloud-Optimized GeoTIFFs"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Cloud-Native Landsat Acquisition: Streaming Cloud-Optimized GeoTIFFs}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = TRUE
+)
+```
+
+## Introduction
+
+Copernicus Data Space Ecosystem (CDSE) distributes Sentinel Level-2A science products as **Cloud-Optimized GeoTIFFs (COGs)** stored on a public S3 Object Storage environment. Because COGs support internal tiling and overview pyramids, you do not need to download multi-gigabyte product archives to disk. Instead, you can stream **only the pixels covering your study area** and **only the spectral bands you need** directly into R using GDAL's S3 Virtual File System (`/vsis3/`).
+
+`cdser` follows a **Sans-I/O** design philosophy: functions construct pure `httr2` request objects and parse `httr2` response objects, leaving actual execution (`req_perform()`) up to you.
+
+
+## Prerequisites
+
+To interact with the CDSE S3 Endpoint, store your CDSE S3 credentials in your `~/.Renviron` file:
+
+```bash
+CDSE_S3_ACCESS_KEY=your_access_key
+CDSE_S3_SECRET_KEY=your_secret_key
+```
+
+Load the required libraries:
+
+```{r, echo = FALSE}
+library(cdser)
+library(httr2)
+library(terra)
+library(purrr)
+```
+
+
+## Step 1: Define the Study Area
+
+Define the spatial bounding box for your study area (for example, Denver, CO) as a `terra::SpatVector`:
+
+```{r}
+# Study area bounding polygon
+aoi_vect <- terra::as.polygons(
+  terra::ext(-105.1, -104.9, 39.6, 39.8),
+  crs = "EPSG:4326"
+)
+```
+
+
+## Step 2: Discover Scenes with STAC
+
+ Sentinel-2 Level-2A Surface Reflectance products are cataloged under collection identifier `sentinel-2-l2a`.
+
+Configure client settings and search for low-cloud acquisitions matching the study area and date range:
+
+```{r}
+# Configure CDSE client settings
+cfg <- cdse_config(user_agent = "cdser-demo")
+
+# Search for summer scenes with low cloud cover over the AOI
+search_req <- cdse_stac_search(
+  aoi = aoi_vect,
+  collection = "sentinel-2-l2a",
+  start_date = "2024-06-01",
+  end_date = "2024-06-05",
+  max_cloud = 10,
+  page_size = 5L,
+  config = cfg
+)
+
+stac_pages <- req_perform(search_req)
+
+# Inspect discovered scene identifiers
+scene_records <- cdse_stac_items(stac_pages)
+purrr::map_chr(scene_records, "id")
+```
+
+
+## Step 3: Retrieve Streaming Cloud S3 Paths
+
+In the CDSE STAC database, individual spectral bands belong to the STAC features assets structure. Setting `assets` filter extracts raw `s3://` alternate links and translates them into standard `/vsis3/eodata/...` virtual file system paths:
+
+```{r}
+# Extract and filter for Blue (B02) and Green (B03) streaming paths
+cog_paths <- cdse_s3_assets(stac_pages, assets = c("B02_10m", "B03_10m"))
+```
+
+`cog_paths` is a named list grouped by Sentinel scene product identifier. Each entry contains the `/vsis3/eodata/`-prefixed paths for the requested bands:
+
+```{r}
+length(cog_paths)
+
+names(cog_paths)
+
+cog_paths[[1L]]
+```
+
+
+## Step 4: Stream and Crop Bands directly in R
+
+Configure GDAL parameters explicitly using `cdse_gdal_s3_config()` and `terra::setGDALconfig()` to authenticate with the CDSE Object Storage:
+
+```{r}
+# Generate explicit GDAL S3 configuration parameters
+s3_config <- cdse_gdal_s3_config(cfg)
+
+# Map configurations directly to terra (keeping global side-effects under caller control)
+for (name in names(s3_config)) {
+  terra::setGDALconfig(name, s3_config[[name]])
+}
+
+# Optimize GDAL cache settings for remote byte-range streaming
+terra::setGDALconfig("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
+terra::setGDALconfig("VSI_CACHE", "TRUE")
+```
+
+Once you have the `/vsis3/` paths, pass them directly to `terra::rast()`. GDAL issues HTTP range requests to read only the metadata and the specific pixel blocks within your study area:
+
+```{r}
+# Open remote rasters (reads headers only, no pixel I/O yet)
+r_blue  <- terra::rast(cog_paths[[1L]][["B02_10m"]])
+r_green <- terra::rast(cog_paths[[1L]][["B03_10m"]])
+
+# Project vector boundary to match scene CRS
+aoi_proj <- terra::project(aoi_vect, terra::crs(r_blue))
+
+# Crop rasters: GDAL streams only the pixels intersecting the AOI
+b2 <- terra::crop(r_blue, aoi_proj)
+b3 <- terra::crop(r_green, aoi_proj)
+
+# Print cropped raster summaries
+print(b2)
+print(b3)
+```
+
+
+## Best Practices
+
+* **Always project vector bounds to raster CRS:** Reprojecting your vector bounding box (`terra::project(aoi_vect, terra::crs(r_blue))`) is instantaneous. Reprojecting the remote raster on-the-fly forces GDAL to read multiple blocks over the network.
+* **Keep GDAL caching enabled:** Setting `GDAL_DISABLE_READDIR_ON_OPEN = "EMPTY_DIR"` prevents GDAL from attempting to list remote cloud directories, speeding up file access.

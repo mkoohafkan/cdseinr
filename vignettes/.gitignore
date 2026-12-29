@@ -1,0 +1,3 @@
+*.html
+*.R
+!_build_vignettes.r

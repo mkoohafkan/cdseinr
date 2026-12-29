@@ -1,0 +1,173 @@
+---
+title: "Scene Discovery and Download Planning with cdser"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Scene Discovery and Download Planning with cdser}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+This vignette demonstrates the core workflow for discovering satellite scenes and managing full-product downloads using `cdser` and the Copernicus Data Space Ecosystem (CDSE) STAC and OData APIs.
+
+The workflow follows a Sans-I/O pattern: package functions construct `httr2` request objects and parse response structures, leaving request execution (`req_perform()`) in the user's control.
+
+
+## 1. Prerequisites and Authentication
+
+Load `cdser` and its core dependencies:
+
+```{r, echo = FALSE}
+library(cdser)
+library(httr2)
+library(terra)
+```
+
+Authentication for OData catalog and full product downloads relies on credentials stored in your environment (typically set in your `.Renviron` file):
+
+```bash
+CDSE_USERNAME=your_username
+CDSE_PASSWORD=your_password
+```
+
+Initialize your configuration object and obtain an OData access token:
+
+```{r}
+# Define configuration with project-specific settings using a temporary directory
+cfg <- cdse_config(
+  download_dir = file.path(tempdir(), "sentinel_products"),
+  user_agent = "cdser-quickstart"
+)
+
+# Authenticate against the Keycloak OAuth password-grant endpoint
+session <- cdse_odata_token(cfg) |>
+  req_perform() |>
+  cdse_token_data()
+```
+
+The resulting `session` token is retained in memory and passed explicitly to downstream plan builders.
+
+
+## 2. Defining an Area of Interest and Searching Scenes
+
+Define your spatial extent using `terra` and query the public STAC catalog:
+
+```{r}
+# Bounding polygon for Hood River, OR
+aoi_vect <- terra::as.polygons(
+  terra::ext(-121.515, -121.498, 45.711, 45.724),
+  crs = "EPSG:4326"
+)
+
+# Build and execute a paginated STAC search
+# For this demo, we constrain to a narrow two-week window and page_size = 3
+search_req <- cdse_stac_search(
+  aoi = aoi_vect,
+  collection = "sentinel-2-l2a",
+  start_date = "2024-08-01",
+  end_date = "2024-08-15",
+  max_cloud = 10,
+  page_size = 3L,
+  config = cfg
+)
+
+stac_pages <- req_perform_iterative(search_req, next_req = cdse_stac_next_req, max_reqs = 1L)
+
+# Extract discovered scene records
+records <- cdse_stac_items(stac_pages)
+scene_ids <- purrr::map_chr(records, "id")
+print(scene_ids)
+```
+
+
+## 3. Product Resolution
+
+After discovering candidate scenes, query the OData database to resolve STAC item identifiers to OData Product UUID records:
+
+```{r}
+# Query available OData catalog products matching STAC features
+lookup_reqs <- cdse_odata_lookup(
+  stac_responses = stac_pages,
+  config = cfg
+)
+
+# Execute the batched lookups
+odata_responses <- purrr::map(lookup_reqs, req_perform)
+
+# Parse OData product catalog records
+selected_products <- cdse_odata_products(odata_responses)
+```
+
+`cdse_odata_lookup()` automatically escapes query quotes and batches requests into chunk queries to maintain safe URL length limits.
+
+
+## 4. Managing the Download Plan
+
+`cdser` uses an S3 class, `cdse_download_plan`, to track files across two lifecycle states:
+
+* `ready`: Items with direct URLs and destination file paths prepared for transfer.
+* `completed`: Verified files present on disk.
+
+### Initializing the Plan
+
+Submit the parsed products and OData bearer token to initialize the plan:
+
+```{r}
+plan <- cdse_download_plan(
+  odata_responses = odata_responses,
+  token = session$access_token,
+  config = cfg,
+  label = "hood-river-sentinel"
+)
+print(plan)
+```
+
+### Reconciling Existing Local Files
+
+To avoid redundant downloads, reconcile the plan against any matching files already verified on disk:
+
+```{r}
+plan <- cdse_plan_reconcile(plan)
+print(plan)
+```
+
+Verified files are automatically moved from `ready` to `completed`.
+
+### Executing and Verifying Downloads
+
+Execute the ready requests to download the files to disk, then verify the transfers:
+
+```{r}
+dir.create(cfg$download_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Execute each ready download job to its destination path
+responses <- purrr::map(plan$ready, function(job) {
+  req_perform(job$request, path = job$path)
+})
+
+# cdse_plan_complete() validates HTTP 200 status and non-empty file size
+plan <- cdse_plan_complete(plan, responses)
+print(plan)
+```
+
+Successful downloads transition to `completed`, while any failed jobs remain in `ready` for subsequent retries.
+
+
+## Summary of Core Functions
+
+| Function | Role |
+| :--- | :--- |
+| `cdse_config()` | Defines API base URLs, local download paths, and client headers. |
+| `cdse_odata_token()` / `cdse_odata_refresh()` | Manages OData session lifecycle. |
+| `cdse_stac_search()` / `cdse_stac_next_req()` | Handles paginated STAC scene discovery over spatial and temporal filters. |
+| `cdse_odata_lookup()` / `cdse_odata_products()` | Batches lookups and parses OData database catalog records. |
+| `cdse_download_plan()` | Initializes the download tracking plan (`ready` and `completed` queues). |
+| `cdse_plan_reconcile()` | Updates plan status using verified files already present on disk. |
+| `cdse_plan_complete()` | Validates completed downloads and updates queue states. |
+| `cdse_plan_reauth()` | Refreshes Bearer tokens on remaining jobs in long-running downloads. |

@@ -1,0 +1,220 @@
+---
+title: "Large-Scale Acquisition Pipelines with targets and cdser"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Large-Scale Acquisition Pipelines with targets and cdser}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = FALSE
+)
+```
+
+## Introduction
+
+Acquiring satellite imagery across multi-year time series or regional spatial extents introduces several operational challenges:
+
+* **API Concurrency Limits:** CDSE OData API restricts concurrent requests per account. Firing simultaneous downloads from multiple workers can trigger server-side errors, so downloads need to be rate-limited.
+* **Transient Network Errors:** Intermittent socket timeouts and gateway drops occur over long acquisition runs. An error on scene 85 should not discard data or restart the pipeline from scene 1.
+* **Credential Protection:** Authentication tokens must remain strictly in memory and should not be serialized to disk inside cached workflow objects.
+* **Token Expiry:** CDSE OData Bearer tokens expire in 10 minutes. Long pipeline downloads require renewing authentication ciphers on-the-fly.
+
+The [`targets`](https://cran.r-project.org/package=targets) package coordinates these concerns through dependency tracking and dynamic branching. Paired with [`geotargets`](https://cran.r-project.org/package=geotargets) for native spatial caching and [`crew`](https://cran.r-project.org/package=crew) for background worker management, `cdser` functions can be composed into resilient, automated data acquisition and analysis pipelines.
+
+
+## Pipeline Architecture
+
+To balance API load and support reliable recovery, the pipeline separates **stable metadata discovery** from **on-demand raster ingestion**:
+
+1. **Temporal Partitioning (Branch Level 1):** Divides the multi-year study period into yearly or seasonal intervals to keep search payloads small and bounded.
+2. **Stable Scene Extraction:** Collapses discovered scene records into a vector of permanent STAC item IDs (`all_scene_ids`).
+3. **On-Demand Band Ingestion (Branch Level 2):** Branches dynamically across each `scene_id`. Each branch requests fresh OData credentials, streams the band rasters directly into a local, tracked `geotargets` cube, and handles token renewals via `cdse_plan_reauth()`.
+
+```
+                  ┌───────────────────────┐
+                  │       aoi_vect        │  (Study area polygon)
+                  └──────────┬────────────┘
+                             │
+                             ▼
+                  ┌───────────────────────┐
+                  │    date_intervals     │  (e.g., 2021, 2022, 2023, 2024)
+                  └──────────┬────────────┘
+                             │
+                             ▼  Branch Level 1 (pattern = map(date_intervals))
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                            interval_scenes                              │
+  │                                                                         │
+  │  Branch 1 (2021) ──► Query STAC scenes ──► Extract scene IDs            │
+  │  Branch 2 (2022) ──► Query STAC scenes ──► Extract scene IDs            │
+  │  ...                                                                    │
+  └──────────────────────────┬──────────────────────────────────────────────┘
+                             │
+                             ▼  Combine unique IDs (all_scene_ids)
+                             │
+                             ▼  Branch Level 2 (pattern = map(all_scene_ids))
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                               scene_cubes                               │
+  │                                                                         │
+  │   Branch 1 (Scene 1) ──► Fetch S3 Paths ──► Stream & Crop via vsis3     │
+  │   Branch 2 (Scene 2) ──► Fetch S3 Paths ──► Stream & Crop via vsis3     │
+  │   ...                                                                   │
+  └─────────────────────────────────────────────────────────────────────────┘
+```
+
+
+## 1. Defining Pipeline Functions (`R/pipeline_functions.R`)
+
+In `targets`, execution logic is organized into modular functions.
+Store your CDSE credentials in `.Renviron` so background `crew` workers can authenticate non-interactively.
+
+### Interval Scene Discovery
+
+This function searches the STAC catalog for a specific temporal window:
+
+```R
+#' Discover scenes for a specific temporal interval
+fetch_interval_scenes <- function(aoi_vect, start_date, end_date, max_cloud = 15L) {
+  cfg <- cdse_config(user_agent = "cdser-pipeline")
+
+  # Query scenes for this interval
+  search_req <- cdse_stac_search(
+    aoi = aoi_vect,
+    collection = "sentinel-2-l2a",
+    start_date = as.character(start_date),
+    end_date = as.character(end_date),
+    max_cloud = max_cloud,
+    page_size = 50L,
+    config = cfg
+  )
+
+  scene_pages <- req_perform_iterative(search_req, next_req = cdse_stac_next_req, max_reqs = Inf)
+  if (length(scene_pages) == 0L) {
+    return(character())
+  }
+
+  # Extract scene item IDs
+  records <- cdse_stac_items(scene_pages)
+  purrr::map_chr(records, "id")
+}
+```
+
+### On-Demand S3 Streaming Ingestion
+
+This function executes inside each branch during Level 2 dynamic branching. It receives a stable `scene_id`, retrieves S3 asset paths, configures GDAL credentials explicitly, and streams AOI-cropped spectral bands directly into a local, tracked `geotargets` SpatRaster cube:
+
+```R
+#' Acquire S3 paths and stream cropped bands for a single scene
+stream_scene_bands <- function(scene_id, aoi_vect) {
+  cfg <- cdse_config(user_agent = "cdser-pipeline")
+
+  # 1. Retrieve STAC item metadata for this scene ID
+  item_resp <- cdse_stac_item(
+    collection = "sentinel-2-l2a",
+    item_id = scene_id,
+    config = cfg
+  ) |>
+    req_perform()
+
+  # 2. Extract S3 virtual paths for Blue, Green, Red, and NIR bands
+  s3_assets <- cdse_s3_assets(item_resp, assets = c("B02_10m", "B03_10m", "B04_10m", "B08_10m"))[[1L]]
+
+  # 3. Configure explicit GDAL S3 variables
+  s3_config <- cdse_gdal_s3_config(cfg)
+  for (name in names(s3_config)) {
+    terra::setGDALconfig(name, s3_config[[name]])
+  }
+  terra::setGDALconfig("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
+  terra::setGDALconfig("VSI_CACHE", "TRUE")
+
+  # 4. Stream and crop bands using GDAL HTTP range requests
+  r_list <- lapply(unname(s3_assets), terra::rast)
+  aoi_proj <- terra::project(aoi_vect, terra::crs(r_list[[1L]]))
+  cropped_bands <- lapply(r_list, function(r) terra::crop(r, aoi_proj))
+
+  scene_cube <- terra::rast(cropped_bands)
+  names(scene_cube) <- names(s3_assets)
+
+  scene_cube
+}
+```
+
+
+## 2. Pipeline Specification (`_targets.R`)
+
+The `_targets.R` file defines the pipeline DAG, configures a `crew` controller group, and specifies the dynamic branching rules.
+We route CDSE STAC targets to a single-worker `"cdse_api"` controller to avoid API concurrency limits, while local analysis runs across 4 workers on the `"default"` controller:
+
+```R
+# _targets.R
+library(targets)
+library(tarchetypes)
+library(geotargets)
+library(crew)
+library(tibble)
+
+tar_option_set(
+  packages = c("cdser", "httr2", "terra", "geotargets", "purrr", "tibble"),
+  controller = crew::crew_controller_group(
+    crew::crew_controller_local(name = "default", workers = 4),
+    crew::crew_controller_local(name = "cdse_api", workers = 1)
+  )
+)
+
+tar_source()
+
+list(
+  # Define spatial study area
+  tar_terra_vect(
+    aoi_vect,
+    terra::as.polygons(
+      terra::ext(-121.515, -121.498, 45.711, 45.724),
+      crs = "EPSG:4326"
+    )
+  ),
+
+  # Define temporal query intervals (Branch Level 1)
+  tar_target(
+    date_intervals,
+    tibble(
+      start_date = c("2021-06-01", "2022-06-01", "2023-06-01", "2024-06-01"),
+      end_date   = c("2021-08-31", "2022-08-31", "2023-08-31", "2024-08-31")
+    )
+  ),
+
+  # Discover scene IDs per interval (branches over date_intervals)
+  tar_target(
+    interval_scenes,
+    fetch_interval_scenes(
+      aoi_vect = aoi_vect,
+      start_date = date_intervals$start_date,
+      end_date = date_intervals$end_date,
+      max_cloud = 15L
+    ),
+    pattern = map(date_intervals),
+    iteration = "list",
+    resources = tar_resources(crew = tar_resources_crew(controller = "cdse_api"))
+  ),
+
+  # Aggregate and deduplicate discovered scene IDs
+  tar_target(
+    all_scene_ids,
+    unique(unlist(interval_scenes, use.names = FALSE))
+  ),
+
+  # Stream, crop, and cache multi-band raster cubes (Branch Level 2)
+  # - tar_terra_rast() manages on-disk SpatRaster hashing and persistence.
+  # - error = "continue" allows remaining branches to finish if a single scene fails.
+  tar_terra_rast(
+    scene_cubes,
+    stream_scene_bands(all_scene_ids, aoi_vect),
+    pattern = map(all_scene_ids),
+    error = "continue",
+    resources = tar_resources(crew = tar_resources_crew(controller = "cdse_api"))
+  )
+)
+```
