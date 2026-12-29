@@ -9,7 +9,7 @@ vignette: >
 
 
 
-The core `cdser` workflow is demonstrated using Sentinel-2 in `vignette("scene-discovery")`. Because the Copernicus Data Space Ecosystem (CDSE) standardizes discovery and download orchestration across the Copernicus space segment, the same Sans-I/O pipeline applies to synthetic aperture radar (SAR), thermal imagery, and digital elevation models.
+The core `cdseinr` workflow is demonstrated using Sentinel-2 in `vignette("scene-discovery")`. Because the Copernicus Data Space Ecosystem (CDSE) standardizes discovery and download orchestration across the Copernicus space segment, the same Sans-I/O pipeline applies to synthetic aperture radar (SAR), thermal imagery, and digital elevation models.
 
 
 ## Collection Parameter Mapping
@@ -25,13 +25,13 @@ To target different Copernicus collections, adjust the collection-specific argum
 
 ## Shared Setup
 
-Load `cdser` and its core dependencies:
+Load `cdseinr` and its core dependencies:
 
 
 
 
 ``` r
-library(cdser)
+library(cdseinr)
 library(httr2)
 library(terra)
 library(purrr)
@@ -42,8 +42,8 @@ Initialize configuration, authenticate, and define the spatial extent as covered
 
 ``` r
 cfg <- cdse_config(
-  download_dir = file.path(tempdir(), "cdser_collections"),
-  user_agent = "cdser-multi-dataset"
+  download_dir = file.path(tempdir(), "cdseinr_collections"),
+  user_agent = "cdseinr-multi-dataset"
 )
 
 session <- cdse_odata_token(cfg) |>
