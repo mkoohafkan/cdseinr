@@ -10,8 +10,7 @@ skip_if_not_live <- function(env_vars) {
   )
 }
 
-#' Create a mock httr2 response object for CDSE endpoints
-#' @noRd
+# mock httr2 response object for CDSE endpoints
 mock_cdse_resp <- function(
   data = NULL,
   error_code = NULL,

@@ -6,7 +6,7 @@ test_that("cdse_process_evalscript returns valid setup string", {
 
 test_that("cdse_process_plan validates input and rejects unprojected AOI", {
   cfg <- cdse_config()
-  
+
   # Unprojected SpatVector (WGS84)
   aoi_wgs84 <- terra::as.polygons(
     terra::ext(-105.1, -104.9, 39.6, 39.8),
@@ -23,7 +23,7 @@ test_that("cdse_process_plan validates input and rejects unprojected AOI", {
 
 test_that("cdse_process_plan builds correct JSON payloads with correct EPSG string", {
   cfg <- cdse_config(download_dir = "my_process_downloads")
-  
+
   # Projected UTM Zone 13N
   aoi_projected <- terra::as.polygons(
     terra::ext(491000, 509000, 4383000, 4405000),
@@ -53,5 +53,5 @@ test_that("cdse_process_plan builds correct JSON payloads with correct EPSG stri
   expect_equal(body$output$resx, 10)
   expect_equal(body$output$resy, 10)
   expect_identical(body$evalscript, cdse_process_evalscript())
-  expect_true("Authorization" %in% names(req$headers))
+  expect_in("Authorization", names(req$headers))
 })

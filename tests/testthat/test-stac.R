@@ -25,7 +25,7 @@ test_that("cdse_stac_search constructs valid request with temporal and cloud fil
   body <- req$body$data
   expect_identical(body$collections, list("sentinel-2-l2a"))
   expect_identical(body$datetime, "2024-06-01T00:00:00Z/2024-06-15T23:59:59Z")
-  
+
   # Validate CQL2 JSON filter structure
   expect_equal(body$filter, list(
     op = "lte",
