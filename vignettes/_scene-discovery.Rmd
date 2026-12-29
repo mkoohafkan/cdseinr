@@ -23,7 +23,7 @@ The workflow follows a Sans-I/O pattern: package functions construct `httr2` req
 
 Load `cdseinr` and its core dependencies:
 
-```{r, echo = FALSE}
+```{r, include = FALSE}
 library(httr2)
 library(terra)
 ```
