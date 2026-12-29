@@ -1,8 +1,6 @@
 test_that("live CDSE OData login and token refresh succeed", {
   skip_if_not_live(c("CDSE_USERNAME", "CDSE_PASSWORD"))
   cfg <- cdse_config()
-
-  # 1. Login with password grant
   token_resp <- cdse_odata_token(cfg) |> httr2::req_perform()
   expect_identical(httr2::resp_status(token_resp), 200L)
 
@@ -10,15 +8,14 @@ test_that("live CDSE OData login and token refresh succeed", {
   expect_type(token$access_token, "character")
   expect_match(token$access_token, "^[A-Za-z0-9._-]+$")
   expect_gt(token$expires_in, 0)
+  expect_type(token$refresh_token, "character")
+  expect_match(token$refresh_token, "^[A-Za-z0-9._-]+$")
 
-  # 2. Refresh token if present
-  if (!is.null(token$refresh_token)) {
     refresh_resp <- cdse_odata_refresh(token$refresh_token, cfg) |> httr2::req_perform()
     expect_identical(httr2::resp_status(refresh_resp), 200L)
     refreshed_token <- cdse_token_data(refresh_resp)
     expect_type(refreshed_token$access_token, "character")
     expect_match(refreshed_token$access_token, "^[A-Za-z0-9._-]+$")
-  }
 })
 
 test_that("live CDSE STAC search and scene pagination succeed", {
