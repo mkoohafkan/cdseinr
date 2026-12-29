@@ -71,25 +71,20 @@ test_that("cdse_plan_complete verifies HTTP 200 and non-empty files on disk", {
   temp_dir <- withr::local_tempdir()
   cfg <- cdse_config(download_dir = temp_dir)
 
-  # Create a successful download file on disk
   success_file <- file.path(temp_dir, "scene_success.SAFE.zip")
   writeChar("imagery_bytes", success_file)
   withr::defer(unlink(success_file))
-
   products <- list(
     list(Id = "a60965d1-72da-4a57-8ff7-bd1c0d453664", Name = "scene_success.SAFE.zip"),
     list(Id = "b70965d1-72da-4a57-8ff7-bd1c0d453665", Name = "scene_failure.SAFE.zip")
   )
-
   plan <- cdse_download_plan(products, token = "token", config = cfg)
   expect_length(plan$ready, 2L)
 
-  # Mock responses: first 200 OK, second 500 error
   responses <- list(
     httr2::response(status_code = 200L),
     httr2::response(status_code = 500L)
   )
-
   plan <- cdse_plan_complete(plan, responses)
   expect_length(plan$completed, 1L)
   expect_identical(plan$completed[[1]]$product_id, "a60965d1-72da-4a57-8ff7-bd1c0d453664")
@@ -107,10 +102,45 @@ test_that("cdse_plan_reauth updates Bearer tokens on remaining ready jobs", {
   )
 
   plan <- cdse_download_plan(products, token = "old_token", config = cfg)
-  expect_true("Authorization" %in% names(plan$ready[[1]]$request$headers))
+  expect_in("Authorization", names(plan$ready[[1]]$request$headers))
 
   # Re-authorize
   plan <- cdse_plan_reauth(plan, "new_fresh_token")
-  expect_true("Authorization" %in% names(plan$ready[[1]]$request$headers))
-  expect_true("Authorization" %in% names(plan$ready[[2]]$request$headers))
+  expect_in("Authorization", names(plan$ready[[1]]$request$headers))
+  expect_in("Authorization", names(plan$ready[[2]]$request$headers))
+})
+
+test_that("cdse_download_plan recovers from expired token (401) via reauth and retry using mocks", {
+  temp_dir <- withr::local_tempdir()
+  cfg <- cdse_config(download_dir = temp_dir)
+  products <- list(
+    list(Id = "a60965d1-72da-4a57-8ff7-bd1c0d453664", Name = "scene_1.SAFE.zip"),
+    list(Id = "b70965d1-72da-4a57-8ff7-bd1c0d453665", Name = "scene_2.SAFE.zip")
+  )
+  plan <- cdse_download_plan(products, token = "expired_token_123", config = cfg)
+  expect_length(plan$ready, 2L)
+
+  file_1 <- file.path(temp_dir, "scene_1.SAFE.zip")
+  writeChar("data_1", file_1)
+  responses_r1 <- list(
+    httr2::response(status_code = 200L),
+    httr2::response(status_code = 401L)
+  )
+
+  plan <- cdse_plan_complete(plan, responses_r1)
+  expect_length(plan$completed, 1L)
+  expect_length(plan$ready, 1L)
+  expect_identical(plan$ready[[1]]$product_id, "b70965d1-72da-4a57-8ff7-bd1c0d453665")
+
+  plan <- cdse_plan_reauth(plan, "fresh_valid_token_456")
+  expect_in("Authorization", names(plan$ready[[1]]$request$headers))
+
+  file_2 <- file.path(temp_dir, "scene_2.SAFE.zip")
+  writeChar("data_2", file_2)
+  responses_r2 <- list(
+    httr2::response(status_code = 200L)
+  )
+  plan <- cdse_plan_complete(plan, responses_r2)
+  expect_length(plan$completed, 2L)
+  expect_length(plan$ready, 0L)
 })
