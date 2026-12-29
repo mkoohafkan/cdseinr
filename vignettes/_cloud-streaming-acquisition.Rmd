@@ -105,17 +105,9 @@ cog_paths[[1L]]
 
 ## Step 4: Stream and Crop Bands directly in R
 
-Configure GDAL parameters explicitly using `cdse_gdal_s3_config()` and `terra::setGDALconfig()` to authenticate with the CDSE Object Storage:
+Configure GDAL parameters explicitly using `terra::setGDALconfig()` and `terra::setGDALconfig()` to authenticate with the CDSE Object Storage:
 
 ```{r}
-# Generate explicit GDAL S3 configuration parameters
-s3_config <- cdse_gdal_s3_config(cfg)
-
-# Map configurations directly to terra (keeping global side-effects under caller control)
-for (name in names(s3_config)) {
-  terra::setGDALconfig(name, s3_config[[name]])
-}
-
 # Optimize GDAL cache settings for remote byte-range streaming
 terra::setGDALconfig("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
 terra::setGDALconfig("VSI_CACHE", "TRUE")

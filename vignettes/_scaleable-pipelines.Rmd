@@ -105,7 +105,7 @@ fetch_interval_scenes <- function(aoi_vect, start_date, end_date, max_cloud = 15
 
 ### On-Demand S3 Streaming Ingestion
 
-This function executes inside each branch during Level 2 dynamic branching. It receives a stable `scene_id`, retrieves S3 asset paths, configures GDAL credentials explicitly, and streams AOI-cropped spectral bands directly into a local, tracked `geotargets` SpatRaster cube:
+This function executes inside each branch during Level 2 dynamic branching. It receives a stable `scene_id`, retrieves S3 asset paths, configures GDAL, and streams AOI-cropped spectral bands directly into a local, tracked `geotargets` SpatRaster cube:
 
 ```R
 #' Acquire S3 paths and stream cropped bands for a single scene
@@ -123,11 +123,7 @@ stream_scene_bands <- function(scene_id, aoi_vect) {
   # 2. Extract S3 virtual paths for Blue, Green, Red, and NIR bands
   s3_assets <- cdse_s3_assets(item_resp, assets = c("B02_10m", "B03_10m", "B04_10m", "B08_10m"))[[1L]]
 
-  # 3. Configure explicit GDAL S3 variables
-  s3_config <- cdse_gdal_s3_config(cfg)
-  for (name in names(s3_config)) {
-    terra::setGDALconfig(name, s3_config[[name]])
-  }
+  # 3. Configure GDAL variables
   terra::setGDALconfig("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
   terra::setGDALconfig("VSI_CACHE", "TRUE")
 

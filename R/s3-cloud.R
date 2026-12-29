@@ -58,29 +58,3 @@ cdse_s3_assets <- function(stac_responses, assets = NULL) {
   }
   res
 }
-
-#' Generate explicit GDAL S3 configuration parameters
-#'
-#' Reads `CDSE_S3_ACCESS_KEY` and `CDSE_S3_SECRET_KEY` env vars
-#' and produces parameters for `terra::setGDALconfig()`.
-#'
-#' @param config Configuration object.
-#'
-#' @return A named character vector of GDAL config settings.
-#' @export
-cdse_gdal_s3_config <- function(config = cdse_config()) {
-  access_key <- Sys.getenv("CDSE_S3_ACCESS_KEY")
-  secret_key <- Sys.getenv("CDSE_S3_SECRET_KEY")
-
-  if (!nzchar(access_key) || !nzchar(secret_key)) {
-    stop("Set CDSE_S3_ACCESS_KEY and CDSE_S3_SECRET_KEY before running.", call. = FALSE)
-  }
-
-  c(
-    AWS_S3_ENDPOINT = config$s3_endpoint,
-    AWS_VIRTUAL_HOSTING = "FALSE",
-    AWS_HTTPS = "YES",
-    AWS_ACCESS_KEY_ID = access_key,
-    AWS_SECRET_ACCESS_KEY = secret_key
-  )
-}
