@@ -191,17 +191,14 @@ test_that("live CDSE Process API token request succeeds", {
   skip_if_not_live(c("CDSE_CLIENT_ID", "CDSE_CLIENT_SECRET"))
   cfg <- cdse_config()
   token_req <- cdse_process_token(cfg)
-
   expect_s3_class(token_req, "httr2_request")
 
   token_resp <- httr2::req_perform(token_req)
-
   expect_equal(httr2::resp_status(token_resp), 200L)
 
   token <- cdse_token_data(token_resp)
-
   expect_type(token$access_token, "character")
-  expect_true(nzchar(token$access_token))
+  expect_gt(nchar(token$access_token), 0L)
 })
 
 test_that("live CDSE Process API plan generation builds valid request", {

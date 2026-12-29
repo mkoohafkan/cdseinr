@@ -26,7 +26,7 @@ test_that("cdse_download_plan initializes valid jobs with Bearer tokens", {
     job$request$url,
     "https://download.dataspace.copernicus.eu/odata/v1/Products(a60965d1-72da-4a57-8ff7-bd1c0d453664)/$value"
   )
-  expect_true("Authorization" %in% names(job$request$headers))
+  expect_in("Authorization", names(job$request$headers))
 })
 
 test_that("cdse_download_plan detects case-insensitive filename collisions", {
